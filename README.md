@@ -1,39 +1,100 @@
-# API Controle Financeiro 
+# API Controle Financeiro
 
 ---
 
 [![Java](https://img.shields.io/badge/Java-%23ED8B00.svg?logo=openjdk&logoColor=white)](#)
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-6DB33F?logo=springboot&logoColor=fff)](#)
 [![Postgres](https://img.shields.io/badge/Postgres-%23316192.svg?logo=postgresql&logoColor=white)](#)
+[![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=fff)](#)
 
 Desenvolvi uma API REST simples de controle financeiro que te permite registrar uma despesa com Data, Titulo, Valor e opcionalmente uma descrição.
 
 O código foi desenvolvido utilizando:
-- Java 25 
-- PostgreSQL 
+- Java 25
+- PostgreSQL
 - Spring Boot
+- Docker e Docker Compose
 
 Esta é meu primeiro contato com o framework Spring e criação de APIs. Feedbacks, críticas e recomendações são muito bem vindos.
 
 ## Índice
+- [Como executar](#como-executar)
 - [API](#api)
 - [Sistema](#sistema)
 
 ---
 
+## Como executar
+
+O projeto roda com Docker Compose: um único comando sobe a API e o banco PostgreSQL, sem precisar instalar Java, Maven ou PostgreSQL na máquina.
+
+Todos os comandos abaixo devem ser executados na pasta do projeto, a mesma onde estão o `docker-compose.yaml` e o `pom.xml`.
+
+### 1. Configure as credenciais
+
+As credenciais do banco ficam em um arquivo `.env`, que não vai para o repositório por segurança. No lugar dele, o repositório traz o `.env.example`, que serve de modelo.
+
+Copie o modelo para um arquivo chamado exatamente `.env`, na mesma pasta.
+
+
+Depois abra o `.env` e defina os valores:
+
+* **CHAVE_POSTGRES_DB** - nome do banco que será criado.
+* **CHAVE_POSTGRES_USER** - usuário do banco (o padrão do PostgreSQL é `postgres`).
+* **CHAVE_POSTGRES_PASSWORD** - senha do banco. Troque o valor de exemplo por uma senha sua.
+* **CHAVE_POSTGRES_URL** - URL de conexão usada pela API dentro do Docker Compose. Não precisa alterar.
+
+Você mesmo escolhe esses valores: o container do PostgreSQL cria o banco e o usuário com eles na primeira inicialização, e a API usa os mesmos para se conectar. Defina a senha **antes da primeira subida**, pois o PostgreSQL só aplica essas variáveis quando o volume do banco está vazio (veja [Solução de problemas](#solução-de-problemas)).
+
+### 2. Suba o projeto
+
+**Abra o terminal na pasta do projeto e digite:**
+
+```
+docker compose up --build
+```
+
+O build da API acontece dentro do Docker (o Dockerfile compila o projeto com JDK e executa com JRE), então não é preciso ter Java instalado. Quando os logs indicarem que a aplicação iniciou, a API estará disponível em `localhost:8080`.
+
+Para parar, use `Ctrl + C` ou, em outro terminal, `docker compose down`.
+
+
+### Como a configuração funciona
+
+* O Docker Compose lê o `.env` automaticamente. Com esses valores, ele cria o banco e o usuário no container do PostgreSQL e entrega ao container da API a URL, o usuário e a senha, que sobrescrevem os do `application.properties`.
+* Dentro do Docker Compose, a API encontra o banco pelo nome do serviço (`postgres`), e não por `localhost`. Por isso a URL do Compose é diferente da usada ao rodar fora do Docker.
+* O `application.properties` usa `localhost:5432` e placeholders como `${CHAVE_POSTGRES_USER}`. Ao rodar fora do Docker (Opção B), esses valores vêm do `.env`, lido pelo `spring.config.import`. Ele está marcado como `optional` porque dentro do container o arquivo não existe, e as credenciais chegam pelo Compose.
+* Não é necessário editar o `application.properties` para configurar credenciais.
+* As tabelas são criadas automaticamente pelo Hibernate a partir das entidades, desde que a conexão com o banco esteja estabelecida.
+
+### Comandos úteis
+
+```
+docker compose up --build  -> Sobe API e banco, reconstruindo a imagem da API (use após alterar o código)
+
+docker compose ps  -> Lista os containers e as portas em uso
+
+docker compose logs -f api  -> Acompanha os logs da API
+
+docker compose down  -> Para e remove os containers (os dados do banco são mantidos)
+
+docker compose down -v  -> Para e remove os containers e o volume (apaga os dados do banco)
+
+docker compose config  -> Mostra o compose com as variáveis do .env já substituídas
+```
+
+### Solução de problemas
+
+* **Erro "port is already allocated" ou "address already in use" na porta 5432:** já existe um PostgreSQL rodando na sua máquina. Pare o serviço local ou altere a porta publicada no `docker-compose.yaml` (o número da esquerda em `"5432:5432"`, por exemplo para `"5433:5432"`). A API dentro do Docker não é afetada, pois usa a rede interna. Na Opção B, ajuste também a porta na URL do `application.properties`.
+* **Alterei a senha ou o nome do banco no `.env` e nada mudou:** o volume do banco guarda os valores da primeira inicialização. Para recomeçar do zero, use `docker compose down -v` e suba novamente (isso apaga os dados do banco).
+
+---
+
 ## API
 
-O arquivo "application.properties" possui a linha responsável pela URL do seu banco de dados e inserção de user e senha. Assim como a linha para criação automática das tabelas (desde que a conexão esteja estabelecida). 
+O arquivo "application.properties" possui a linha responsável pela URL do banco de dados e pela inserção de usuário e senha, que são lidos do `.env`, e a linha para criação automática das tabelas. Veja [Como executar](#como-executar) para configurar tudo.
 
-No mesmo arquivo, configure as variáveis de ambiente DATABASE_USERNAME e DATABASE_PASSWORD com as credenciais do seu PostgreSQL local. Caso não saiba como, apenas apague:
-```
-${DATABASE_USERNAME} e ${DATABASE_PASSWORD}
-```
-E coloque seu user e senha no lugar.
-
-Caso deseje testar o código, por favor, verifique a conexão com o banco. 
-
-Para testar essa API utilize o Postman, clone o repositório e inicie o código, ele ira rodar pelo seguinte endereço:
+Para testar essa API utilize o Postman. Com o projeto rodando, ela fica disponível no seguinte endereço:
 ```
 localhost:8080
 ```
@@ -82,7 +143,7 @@ A descrição é um campo opcional então não tem problema não adicionar nada,
 
 ---
 
-## Sistema 
+## Sistema
 
 O sistema segue uma arquitetura em camadas (Controller -> Service -> Repository), com DTOs fazendo a comunicação entre elas.
 
@@ -90,7 +151,7 @@ O sistema segue uma arquitetura em camadas (Controller -> Service -> Repository)
 
 No Controller esta toda a parte do código que recebe as requisições HTTP, cada método está marcado com seu respectivo verbo HTTP.
 
-### Domain 
+### Domain
 
 No domain temos nossa "entidade original", é nela que estão os atributos a serem seguidos, assim como as suas anotações para persistência de dados.
 
@@ -112,10 +173,10 @@ O DespesaResponse possui as anotações:
 
 ### Exception e ExceptionHandler
 
-No pacote "exception" temos 2 exceções personalizadas e um ErrorResponse que funciona basicamente como um ResponseDto. O trabalho do response é tornar o erro retornado pelo JSON em algo mais "amigável" e legível. 
+No pacote "exception" temos 2 exceções personalizadas e um ErrorResponse que funciona basicamente como um ResponseDto. O trabalho do response é tornar o erro retornado pelo JSON em algo mais "amigável" e legível.
 
 
-Já no pacote "handler" temos o **GlobalExceptionHandler** que é o responsável por lidar com essa "transformação" da mensagem de erro. 
+Já no pacote "handler" temos o **GlobalExceptionHandler** que é o responsável por lidar com essa "transformação" da mensagem de erro.
 
 Tentei mapear o maior numero de erros possíveis, e deixei anotado em cima de cada método em qual ocasião aquela exceção seria lançada. Recomendo uma rápida checagem para saber os tipos de exceções que estão sendo tratadas.
 
@@ -149,7 +210,7 @@ Elas são aplicadas em situações em que o JSON não identifica o erro com clar
 * Em uma busca por coleção, uma lista vazia é um resultado válido. Mas em uma busca por um recurso específico, um retorno vazio se torna um erro.
 * O filtro da URL não sabe que na busca por período, a data de início precisa ser anterior a data final.
 
-Nesses cenários as 2 exceções personalizadas são úteis, apontando exatamente o que, e onde falhou. 
+Nesses cenários as 2 exceções personalizadas são úteis, apontando exatamente o que, e onde falhou.
 
 ### ControleDeGastoApplication
 
